@@ -115,18 +115,9 @@
         } catch (err) {
           alert("บันทึกไม่สำเร็จ: " + err.message);
         }
-          const result = await res.json();
-          if (result.result === "success") {
-            alert(`บันทึกเวลา "${type}" สำเร็จ!`);
-            liff.closeWindow();
-          } else {
-            throw new Error(result.message);
-          }
-        } catch (err) {
-          alert("บันทึกไม่สำเร็จ: " + err.message);
-          document.getElementById("btnIn").disabled = false;
-          document.getElementById("btnOut").disabled = false;
-        }
+        
+       
+   
       }, (err) => {
         alert("ไม่สามารถดึงพิกัด GPS ได้ กรุณาเปิด Location ในมือถือ");
         document.getElementById("status").innerText = "กรุณาอนุญาตการเข้าถึงตำแหน่ง";
