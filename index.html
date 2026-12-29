@@ -28,11 +28,11 @@
 
   <script>
     // === ตั้งค่าตรงนี้ ===
-    const LIFF_ID = "2013478045-rqLFhI5C";                  // นำมาใส่ทีหลังในขั้นตอนที่ 3
-    const GAS_URL = "https://script.google.com/macros/s/AKfycbzgP-AJyTfjbdKyizehOKbnCnT_IqvOMKIMp9rbSvjV6tM4BpUxNOy39vLy-od4sQ1f/exec";   // URL จากขั้นตอนที่ 1
-    const OFFICE_LAT = 7.531493;                      // ละติจูดของร้าน/ออฟฟิศ
-    const OFFICE_LNG = 99.644361;                     // ลองจิจูดของร้าน/ออฟฟิศ
-    const MAX_DISTANCE_METERS = 100;                 // รัศมีที่อนุญาต (เมตร)
+    const LIFF_ID = "2013478045-rqLFhl5C";
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbzgP-AJyTfjbdKyizehOKbnCnT_IqvOMKIMp9rbSvjV6tM4BpUxNOy39vLy-od4sQ1f/exec";
+    const OFFICE_LAT = 7.531493;
+    const OFFICE_LNG = 99.644361;
+    const MAX_DISTANCE_METERS = 100;
 
     let userProfile = null;
 
@@ -54,28 +54,40 @@
         document.getElementById("btnIn").disabled = false;
         document.getElementById("btnOut").disabled = false;
       } catch (err) {
+        document.getElementById("name").innerText = "เชื่อมต่อไม่ได้";
         document.getElementById("status").innerText = "เกิดข้อผิดพลาด: " + err.message;
       }
     }
 
-    // สูตรคำนวณระยะห่างระหว่าง 2 พิกัด (เมตร)
     function getDistance(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const dLat = (lat2 - lat1) * Math.PI / 180;
       const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
                 Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                Math.sin(dLon/2) * Math.sin(dLon/2);
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
       return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
+    function enableButtons() {
+      document.getElementById("btnIn").disabled = false;
+      document.getElementById("btnOut").disabled = false;
+    }
+
     function checkIn(type) {
+      if (!userProfile) {
+        alert("กำลังโหลดข้อมูลโปรไฟล์ กรุณารอสักครู่");
+        return;
+      }
+
       document.getElementById("status").innerText = "กำลังดึงพิกัด GPS...";
       document.getElementById("btnIn").disabled = true;
       document.getElementById("btnOut").disabled = true;
 
       if (!navigator.geolocation) {
         alert("อุปกรณ์นี้ไม่รองรับ GPS");
+        document.getElementById("status").innerText = "ไม่รองรับ GPS";
+        enableButtons();
         return;
       }
 
@@ -88,42 +100,39 @@
         if (distance > MAX_DISTANCE_METERS) {
           alert(`คุณอยู่นอกพื้นที่ทำงาน (ห่าง ${distance} เมตร) กรุณาเข้าใกล้ร้านแล้วลองใหม่`);
           document.getElementById("status").innerText = `อยู่นอกพื้นที่ (${distance} เมตร)`;
-          document.getElementById("btnIn").disabled = false;
-          document.getElementById("btnOut").disabled = false;
+          enableButtons();
           return;
         }
 
         document.getElementById("status").innerText = "กำลังบันทึกข้อมูล...";
 
-    try {
-  await fetch(GAS_URL, {
-    method: "POST",
-    mode: "no-cors",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({
-      userId: userProfile.userId,
-      displayName: userProfile.displayName,
-      type: type,
-      lat: lat,
-      lng: lng,
-      distance: distance,
-      status: statusText
-    })
-  });
-  alert(`บันทึกเวลา "${type}" เรียบร้อยแล้ว`);
-  liff.closeWindow();
-} catch (err) {
-  alert("ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
-}
-        
-       
-   
+        try {
+          await fetch(GAS_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              userId: userProfile.userId,
+              displayName: userProfile.displayName,
+              type: type,
+              lat: lat,
+              lng: lng,
+              distance: distance,
+              status: statusText
+            })
+          });
+          alert(`บันทึกเวลา "${type}" เรียบร้อยแล้ว`);
+          liff.closeWindow();
+        } catch (err) {
+          alert("ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+          document.getElementById("status").innerText = "ส่งข้อมูลไม่สำเร็จ";
+          enableButtons();
+        }
       }, (err) => {
         alert("ไม่สามารถดึงพิกัด GPS ได้ กรุณาเปิด Location ในมือถือ");
         document.getElementById("status").innerText = "กรุณาอนุญาตการเข้าถึงตำแหน่ง";
-        document.getElementById("btnIn").disabled = false;
-        document.getElementById("btnOut").disabled = false;
-      }, { enableHighAccuracy: true });
+        enableButtons();
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     }
 
     init();
