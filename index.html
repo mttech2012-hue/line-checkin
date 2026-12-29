@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ลงเวลาทำงาน</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body { font-family: sans-serif; text-align: center; padding: 24px; background: #f5f7fa; margin: 0; }
+    .card { background: #fff; padding: 24px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); max-width: 360px; margin: auto; }
+    img { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 10px; }
+    h2 { margin: 8px 0 4px; font-size: 20px; }
+    #status { color: #666; font-size: 14px; margin-bottom: 20px; min-height: 20px; }
+    button { width: 100%; padding: 14px; margin: 8px 0; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; color: #fff; cursor: pointer; }
+    .btn-in { background: #06C755; }
+    .btn-out { background: #e74c3c; }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img id="picture" src="" alt="Profile" style="display:none;">
+    <h2 id="name">กำลังโหลดข้อมูล...</h2>
+    <div id="status">กรุณารอสักครู่</div>
+    <button id="btnIn" class="btn-in" onclick="checkIn('เข้างาน')" disabled>🟢 ลงเวลาเข้างาน</button>
+    <button id="btnOut" class="btn-out" onclick="checkIn('ออกงาน')" disabled>🔴 ลงเวลาออกงาน</button>
+  </div>
+
+  <script>
+    // === ตั้งค่าตรงนี้ ===
+    const LIFF_ID = "YOUR_LIFF_ID";                  // นำมาใส่ทีหลังในขั้นตอนที่ 3
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbzgP-AJyTfjbdKyizehOKbnCnT_IqvOMKIMp9rbSvjV6tM4BpUxNOy39vLy-od4sQ1f/exec";   // URL จากขั้นตอนที่ 1
+    const OFFICE_LAT = 7.531493;                      // ละติจูดของร้าน/ออฟฟิศ
+    const OFFICE_LNG = 99.644361;                     // ลองจิจูดของร้าน/ออฟฟิศ
+    const MAX_DISTANCE_METERS = 100;                 // รัศมีที่อนุญาต (เมตร)
+
+    let userProfile = null;
+
+    async function init() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        userProfile = await liff.getProfile();
+        document.getElementById("name").innerText = userProfile.displayName;
+        if (userProfile.pictureUrl) {
+          const img = document.getElementById("picture");
+          img.src = userProfile.pictureUrl;
+          img.style.display = "inline-block";
+        }
+        document.getElementById("status").innerText = "พร้อมลงเวลาทำงาน";
+        document.getElementById("btnIn").disabled = false;
+        document.getElementById("btnOut").disabled = false;
+      } catch (err) {
+        document.getElementById("status").innerText = "เกิดข้อผิดพลาด: " + err.message;
+      }
+    }
+
+    // สูตรคำนวณระยะห่างระหว่าง 2 พิกัด (เมตร)
+    function getDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function checkIn(type) {
+      document.getElementById("status").innerText = "กำลังดึงพิกัด GPS...";
+      document.getElementById("btnIn").disabled = true;
+      document.getElementById("btnOut").disabled = true;
+
+      if (!navigator.geolocation) {
+        alert("อุปกรณ์นี้ไม่รองรับ GPS");
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const distance = getDistance(lat, lng, OFFICE_LAT, OFFICE_LNG);
+        const statusText = distance <= MAX_DISTANCE_METERS ? "ในพื้นที่" : "นอกพื้นที่";
+
+        if (distance > MAX_DISTANCE_METERS) {
+          alert(`คุณอยู่นอกพื้นที่ทำงาน (ห่าง ${distance} เมตร) กรุณาเข้าใกล้ร้านแล้วลองใหม่`);
+          document.getElementById("status").innerText = `อยู่นอกพื้นที่ (${distance} เมตร)`;
+          document.getElementById("btnIn").disabled = false;
+          document.getElementById("btnOut").disabled = false;
+          return;
+        }
+
+        document.getElementById("status").innerText = "กำลังบันทึกข้อมูล...";
+
+        try {
+          const res = await fetch(GAS_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              userId: userProfile.userId,
+              displayName: userProfile.displayName,
+              type: type,
+              lat: lat,
+              lng: lng,
+              distance: distance,
+              status: statusText
+            })
+          });
+          const result = await res.json();
+          if (result.result === "success") {
+            alert(`บันทึกเวลา "${type}" สำเร็จ!`);
+            liff.closeWindow();
+          } else {
+            throw new Error(result.message);
+          }
+        } catch (err) {
+          alert("บันทึกไม่สำเร็จ: " + err.message);
+          document.getElementById("btnIn").disabled = false;
+          document.getElementById("btnOut").disabled = false;
+        }
+      }, (err) => {
+        alert("ไม่สามารถดึงพิกัด GPS ได้ กรุณาเปิด Location ในมือถือ");
+        document.getElementById("status").innerText = "กรุณาอนุญาตการเข้าถึงตำแหน่ง";
+        document.getElementById("btnIn").disabled = false;
+        document.getElementById("btnOut").disabled = false;
+      }, { enableHighAccuracy: true });
+    }
+
+    init();
+  </script>
+</body>
+</html>
