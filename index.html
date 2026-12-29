@@ -27,14 +27,41 @@
   </div>
 
   <script>
-    // === ตั้งค่าตรงนี้ ===
-    const LIFF_ID = "2013478045-rqLFhI5C";
-    const GAS_URL = "https://script.google.com/macros/s/AKfycbwt_q58xAzrxHwjEGSsTCVtqb6G7ysDw_tG5nQt5Vc-8az6z1Q_GCrm-5H8iHKDh8CQ/exec";
+    const LIFF_ID = "2013478045-rqLFhl5C";
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbzqDU3apqq-nW9qe9zJZbdd9yb8lzAo1jlEUs-tA9GZKVypSLgQqUTaXIe8EBNUUmf7/exec";
     const OFFICE_LAT = 7.531493;
     const OFFICE_LNG = 99.644361;
     const MAX_DISTANCE_METERS = 100;
 
     let userProfile = null;
+
+    function getTodayKey(userId, type) {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return `checkin_${y}-${m}-${d}_${userId}_${type}`;
+    }
+
+    function applyDailyButtonState() {
+      if (!userProfile) return;
+      const btnIn = document.getElementById("btnIn");
+      const btnOut = document.getElementById("btnOut");
+
+      const doneIn = localStorage.getItem(getTodayKey(userProfile.userId, "เข้างาน")) === "1";
+      const doneOut = localStorage.getItem(getTodayKey(userProfile.userId, "ออกงาน")) === "1";
+
+      btnIn.disabled = doneIn;
+      btnOut.disabled = doneOut;
+
+      if (doneIn && doneOut) {
+        document.getElementById("status").innerText = "ลงเวลาเข้างานและออกงานของวันนี้ครบแล้ว";
+      } else if (doneIn) {
+        document.getElementById("status").innerText = "ลงเวลาเข้างานวันนี้แล้ว (พร้อมลงเวลาออกงาน)";
+      } else {
+        document.getElementById("status").innerText = "พร้อมลงเวลาทำงาน";
+      }
+    }
 
     async function init() {
       try {
@@ -50,9 +77,7 @@
           img.src = userProfile.pictureUrl;
           img.style.display = "inline-block";
         }
-        document.getElementById("status").innerText = "พร้อมลงเวลาทำงาน";
-        document.getElementById("btnIn").disabled = false;
-        document.getElementById("btnOut").disabled = false;
+        applyDailyButtonState();
       } catch (err) {
         document.getElementById("name").innerText = "เชื่อมต่อไม่ได้";
         document.getElementById("status").innerText = "เกิดข้อผิดพลาด: " + err.message;
@@ -69,14 +94,15 @@
       return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
-    function enableButtons() {
-      document.getElementById("btnIn").disabled = false;
-      document.getElementById("btnOut").disabled = false;
-    }
-
     function checkIn(type) {
       if (!userProfile) {
         alert("กำลังโหลดข้อมูลโปรไฟล์ กรุณารอสักครู่");
+        return;
+      }
+
+      if (localStorage.getItem(getTodayKey(userProfile.userId, type)) === "1") {
+        alert(`คุณได้บันทึก "${type}" ของวันนี้ไปแล้ว`);
+        applyDailyButtonState();
         return;
       }
 
@@ -87,7 +113,7 @@
       if (!navigator.geolocation) {
         alert("อุปกรณ์นี้ไม่รองรับ GPS");
         document.getElementById("status").innerText = "ไม่รองรับ GPS";
-        enableButtons();
+        applyDailyButtonState();
         return;
       }
 
@@ -100,7 +126,7 @@
         if (distance > MAX_DISTANCE_METERS) {
           alert(`คุณอยู่นอกพื้นที่ทำงาน (ห่าง ${distance} เมตร) กรุณาเข้าใกล้ร้านแล้วลองใหม่`);
           document.getElementById("status").innerText = `อยู่นอกพื้นที่ (${distance} เมตร)`;
-          enableButtons();
+          applyDailyButtonState();
           return;
         }
 
@@ -121,17 +147,19 @@
               status: statusText
             })
           });
-          alert(`บันทึกเวลา "${type}" เรียบร้อยแล้ว`);
+
+          localStorage.setItem(getTodayKey(userProfile.userId, type), "1");
+          alert(`ส่งข้อมูล "${type}" แล้ว (หากวันนี้เคยลงไปแล้ว ระบบจะไม่บันทึกซ้ำ)`);
           liff.closeWindow();
         } catch (err) {
           alert("ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
           document.getElementById("status").innerText = "ส่งข้อมูลไม่สำเร็จ";
-          enableButtons();
+          applyDailyButtonState();
         }
       }, (err) => {
         alert("ไม่สามารถดึงพิกัด GPS ได้ กรุณาเปิด Location ในมือถือ");
         document.getElementById("status").innerText = "กรุณาอนุญาตการเข้าถึงตำแหน่ง";
-        enableButtons();
+        applyDailyButtonState();
       }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     }
 
